@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>my_robot_moveit_config</name>
+  <version>1.0.0</version>
+  <description>MoveIt2 configuration package for my_robot - 6-DOF robotic arm</description>
+  <maintainer email="vigneshchinna191@gmail.com">troy</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- MoveIt2 dependencies -->
+  <depend>moveit_ros_planning_interface</depend>
+  <depend>moveit_ros_move_group</depend>
+  <depend>moveit_kinematics</depend>
+  <depend>moveit_planners_ompl</depend>
+  <depend>moveit_ros_visualization</depend>
+  <depend>moveit_setup_assistant</depend>
+  <depend>moveit_simple_controller_manager</depend>
+  
+  <!-- Robot description -->
+  <depend>my_robot_description</depend>
+  
+  <!-- Core dependencies -->
+  <depend>urdf</depend>
+  <depend>xacro</depend>
+  <depend>robot_state_publisher</depend>
+  
+  <!-- ROS2 Control -->
+  <depend>ros2_control</depend>
+  <depend>ros2_controllers</depend>
+  <depend>controller_manager</depend>
+  <depend>joint_trajectory_controller</depend>
+  <depend>joint_state_broadcaster</depend>
+  
+  <!-- Gazebo -->
+  <depend>ros_gz_sim</depend>
+  <depend>ign_ros2_control</depend>
+  
+  <!-- Visualization -->
+  <depend>rviz2</depend>
+
+  <!-- Testing -->
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

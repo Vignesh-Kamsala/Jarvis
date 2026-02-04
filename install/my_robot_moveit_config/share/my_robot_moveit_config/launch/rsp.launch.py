@@ -1,0 +1,1 @@
+/home/troy/Music/smal_ws/src/my_robot_moveit_config/launch/rsp.launch.py

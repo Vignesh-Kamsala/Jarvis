@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Semantic Robot Description Format (SRDF) for my_robot
+  Defines planning groups, named poses, and collision pairs
+  Following Jaka ZU5 pattern
+-->
+<robot name="my_robot">
+    
+    <!-- ===================== -->
+    <!-- VIRTUAL JOINT -->
+    <!-- ===================== -->
+    <!-- Connects robot base to world frame -->
+    <virtual_joint name="fixed" type="fixed" parent_frame="world" child_link="ground_link"/>
+    
+    <!-- ===================== -->
+    <!-- PLANNING GROUPS -->
+    <!-- ===================== -->
+    <!-- Main arm planning group with all 6 joints -->
+    <group name="my_robot_arm">
+        <joint name="joint_1"/>
+        <joint name="joint_2"/>
+        <joint name="joint_3"/>
+        <joint name="joint_4"/>
+        <joint name="joint_5"/>
+        <joint name="joint_6"/>
+    </group>
+    
+    <!-- End effector group (gripper only) -->
+    <group name="gripper">
+        <link name="right_gear_link"/>
+        <link name="left_gear_link"/>
+        <link name="right_jaw_link"/>
+        <link name="left_jaw_link"/>
+    </group>
+    
+    <!-- ===================== -->
+    <!-- END EFFECTOR -->
+    <!-- ===================== -->
+    <end_effector name="gripper_ee" parent_link="right_gear_link" group="gripper" parent_group="my_robot_arm"/>
+    
+    <!-- ===================== -->
+    <!-- NAMED POSES -->
+    <!-- ===================== -->
+    <!-- Zero position - all joints at 0 -->
+    <group_state name="zero" group="my_robot_arm">
+        <joint name="joint_1" value="0"/>
+        <joint name="joint_2" value="0"/>
+        <joint name="joint_3" value="0"/>
+        <joint name="joint_4" value="0"/>
+        <joint name="joint_5" value="0"/>
+        <joint name="joint_6" value="0"/>
+    </group_state>
+    
+    <!-- Home position - ready pose -->
+    <group_state name="home" group="my_robot_arm">
+        <joint name="joint_1" value="0"/>
+        <joint name="joint_2" value="-0.785"/>
+        <joint name="joint_3" value="1.57"/>
+        <joint name="joint_4" value="0"/>
+        <joint name="joint_5" value="0.785"/>
+        <joint name="joint_6" value="0"/>
+    </group_state>
+    
+    <!-- Ready position - upright -->
+    <group_state name="ready" group="my_robot_arm">
+        <joint name="joint_1" value="0"/>
+        <joint name="joint_2" value="-1.57"/>
+        <joint name="joint_3" value="1.57"/>
+        <joint name="joint_4" value="0"/>
+        <joint name="joint_5" value="0"/>
+        <joint name="joint_6" value="0"/>
+    </group_state>
+    
+    <!-- ===================== -->
+    <!-- DISABLE COLLISIONS -->
+    <!-- ===================== -->
+    <!-- Adjacent links - always in contact -->
+    <disable_collisions link1="ground_link" link2="base_link" reason="Adjacent"/>
+    <disable_collisions link1="base_link" link2="shoulder_link" reason="Adjacent"/>
+    <disable_collisions link1="shoulder_link" link2="elbow_link" reason="Adjacent"/>
+    <disable_collisions link1="elbow_link" link2="wrist_roll_link" reason="Adjacent"/>
+    <disable_collisions link1="wrist_roll_link" link2="wrist_pitch_link" reason="Adjacent"/>
+    <disable_collisions link1="wrist_pitch_link" link2="right_gear_link" reason="Adjacent"/>
+    
+    <!-- Links that never collide due to kinematic structure -->
+    <disable_collisions link1="ground_link" link2="shoulder_link" reason="Never"/>
+    <disable_collisions link1="base_link" link2="elbow_link" reason="Never"/>
+    <disable_collisions link1="shoulder_link" link2="wrist_roll_link" reason="Never"/>
+    <disable_collisions link1="elbow_link" link2="wrist_pitch_link" reason="Never"/>
+    <disable_collisions link1="elbow_link" link2="wrist_pitch_link" reason="Never"/>
+    <disable_collisions link1="wrist_roll_link" link2="right_gear_link" reason="Never"/>
+
+    <!-- Gripper internal collisions to ignore -->
+    <disable_collisions link1="right_support_link" link2="right_jaw_link" reason="Adjacent"/>
+    <disable_collisions link1="left_support_link" link2="left_jaw_link" reason="Adjacent"/>
+    <disable_collisions link1="right_gear_link" link2="right_support_link" reason="Adjacent"/>
+    <disable_collisions link1="left_gear_link" link2="left_support_link" reason="Adjacent"/>
+    <disable_collisions link1="right_jaw_link" link2="left_jaw_link" reason="Never"/>
+    
+</robot>

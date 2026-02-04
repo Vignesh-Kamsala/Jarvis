@@ -1,0 +1,721 @@
+# Gazebo Simulation Setup Guide for Your Robot
+
+## 🎯 Goal
+Get your robot to appear in Gazebo and perform actions using MoveIt2.
+
+---
+
+## 📋 Prerequisites
+
+### Required ROS2 Packages
+```bash
+# Install Ignition Gazebo (Fortress recommended for ROS2 Humble)
+sudo apt install ros-humble-ros-gz-sim ros-humble-ros-gz-bridge
+
+# Install ROS2 Control for Gazebo
+sudo apt install ros-humble-ign-ros2-control
+
+# Install MoveIt2 and controllers
+sudo apt install ros-humble-moveit ros-humble-moveit-planners
+sudo apt install ros-humble-joint-trajectory-controller
+sudo apt install ros-humble-joint-state-broadcaster
+sudo apt install ros-humble-controller-manager
+```
+
+---
+
+## 🏗️ Understanding the Jaka ZU5 Gazebo Setup
+
+### Launch File Options
+
+The Jaka workspace provides **3 main launch options**:
+
+| Launch File | Purpose | What It Does |
+|-------------|---------|--------------|
+| **demo.launch.py** | RViz simulation only | Robot in RViz with mock controllers (no physics) |
+| **gazebo.launch.py** | Gazebo only | Robot in Gazebo with physics (no RViz) |
+| **demo_gazebo.launch.py** | Full simulation | Gazebo + RViz + MoveIt (complete setup) |
+
+### Recommended: Use [demo_gazebo.launch.py](file:///home/troy/jaka_ros2/src/jaka_zu5_moveit_config/launch/demo_gazebo.launch.py)
+
+This is the **all-in-one solution** that launches:
+1. ✅ Ignition Gazebo with empty world
+2. ✅ Robot spawned in Gazebo
+3. ✅ ROS2 Control with joint controllers
+4. ✅ MoveIt2 move_group for motion planning
+5. ✅ RViz for visualization and control
+
+---
+
+## 🚀 Quick Start - Testing Jaka ZU5
+
+### Step 1: Build the Workspace
+```bash
+cd ~/jaka_ros2
+colcon build --symlink-install
+source install/setup.bash
+```
+
+### Step 2: Launch Gazebo Simulation
+```bash
+ros2 launch jaka_zu5_moveit_config demo_gazebo.launch.py
+```
+
+**What happens:**
+- Ignition Gazebo window opens with empty world
+- After 5 seconds, Jaka ZU5 robot spawns
+- RViz opens with MoveIt Motion Planning plugin
+- Controllers start automatically
+
+### Step 3: Control the Robot in RViz
+
+1. **In RViz**, look for the **MotionPlanning** panel (usually on the left)
+2. Under **Planning** tab:
+   - Select **Planning Group**: `jaka_zu5`
+   - Drag the interactive markers to set a goal pose
+   - Click **Plan** to generate trajectory
+   - Click **Execute** to send to Gazebo
+
+3. **Watch the robot move** in both Gazebo and RViz!
+
+---
+
+## 🔧 How the Gazebo Integration Works
+
+### Architecture Overview
+
+```mermaid
+graph TB
+    A[Gazebo Ignition] -->|Joint States| B[ROS2 Control]
+    B -->|Commands| A
+    B -->|Joint States| C[Robot State Publisher]
+    C -->|TF| D[MoveIt2 Move Group]
+    D -->|Trajectories| E[Joint Trajectory Controller]
+    E -->|Commands| B
+    F[RViz] -->|Goal Pose| D
+    D -->|Planning Scene| F
+    C -->|TF| F
+    
+    style A fill:#FF6B6B,stroke:#C92A2A,color:#fff
+    style B fill:#4ECDC4,stroke:#0B7285,color:#fff
+    style D fill:#95E1D3,stroke:#087F5B,color:#000
+    style F fill:#FFE66D,stroke:#F59F00,color:#000
+```
+
+### Key Components
+
+#### 1. **URDF with Gazebo Plugin** (in base URDF)
+```xml
+<gazebo>
+    <plugin name="ign_ros2_control::IgnitionROS2ControlPlugin" 
+            filename="libign_ros2_control-system.so">
+        <parameters>$(find jaka_zu5_moveit_config)/config/ros2_controllers.yaml</parameters>
+        <robotNamespace>/</robotNamespace>
+    </plugin>
+</gazebo>
+```
+
+**Purpose**: Connects Gazebo physics engine to ROS2 Control
+
+#### 2. **ROS2 Control Xacro** ([jaka_zu5.ros2_control.xacro](file:///home/troy/jaka_ros2/src/jaka_zu5_moveit_config/config/jaka_zu5.ros2_control.xacro))
+```xml
+<xacro:macro name="jaka_zu5_ros2_control" params="name use_gazebo use_rviz_sim">
+    <ros2_control name="${name}" type="system">
+        <hardware>
+            <xacro:if value="${use_gazebo}">
+                <plugin>ign_ros2_control/IgnitionSystem</plugin>
+            </xacro:if>
+            <xacro:if value="${use_rviz_sim}">
+                <plugin>mock_components/GenericSystem</plugin>
+            </xacro:if>
+        </hardware>
+        
+        <!-- Joint interfaces for all 6 joints -->
+        <joint name="joint_1">
+            <command_interface name="position"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+        <!-- ... joints 2-6 ... -->
+    </ros2_control>
+</xacro:macro>
+```
+
+**Purpose**: Defines hardware interface (Gazebo vs Mock)
+
+#### 3. **ROS2 Controllers** ([ros2_controllers.yaml](file:///home/troy/jaka_ros2/src/jaka_zu5_moveit_config/config/ros2_controllers.yaml))
+```yaml
+controller_manager:
+  ros__parameters:
+    update_rate: 1000  # Hz
+    
+    jaka_zu5_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+    
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+jaka_zu5_controller:
+  ros__parameters:
+    joints: [joint_1, joint_2, joint_3, joint_4, joint_5, joint_6]
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]
+```
+
+**Purpose**: Configures joint trajectory controller for MoveIt
+
+#### 4. **MoveIt Controllers** ([moveit_controllers.yaml](file:///home/troy/jaka_ros2/src/jaka_zu5_moveit_config/config/moveit_controllers.yaml))
+```yaml
+moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager
+
+moveit_simple_controller_manager:
+  controller_names:
+    - jaka_zu5_controller
+  
+  jaka_zu5_controller:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: true
+    joints: [joint_1, joint_2, joint_3, joint_4, joint_5, joint_6]
+```
+
+**Purpose**: Tells MoveIt which controllers to use
+
+---
+
+## 📝 Step-by-Step: Adapting to Your Robot
+
+### Phase 1: Prepare Your Robot Description
+
+#### 1.1 Create Description Package Structure
+```bash
+cd ~/your_workspace/src
+ros2 pkg create your_robot_description --build-type ament_cmake
+
+cd your_robot_description
+mkdir -p urdf meshes/your_robot_meshes config launch
+```
+
+#### 1.2 Add Your URDF and Meshes
+```bash
+# Copy your URDF
+cp /path/to/your/robot.urdf urdf/your_robot.urdf
+
+# Copy your meshes
+cp /path/to/your/meshes/*.STL meshes/your_robot_meshes/
+```
+
+#### 1.3 Update Mesh Paths in URDF
+Edit `urdf/your_robot.urdf` and ensure all mesh references use:
+```xml
+<mesh filename="package://your_robot_description/meshes/your_robot_meshes/link_name.STL"/>
+```
+
+#### 1.4 Add Gazebo Plugin to URDF
+At the end of your URDF (before `</robot>`), add:
+```xml
+<gazebo>
+    <plugin name="ign_ros2_control::IgnitionROS2ControlPlugin" 
+            filename="libign_ros2_control-system.so">
+        <parameters>$(find your_robot_moveit_config)/config/ros2_controllers.yaml</parameters>
+        <robotNamespace>/</robotNamespace>
+    </plugin>
+</gazebo>
+```
+
+#### 1.5 Update CMakeLists.txt
+```cmake
+cmake_minimum_required(VERSION 3.8)
+project(your_robot_description)
+
+find_package(ament_cmake REQUIRED)
+
+install(DIRECTORY urdf meshes config launch
+  DESTINATION share/${PROJECT_NAME}
+)
+
+ament_package()
+```
+
+#### 1.6 Update package.xml
+```xml
+<?xml version="1.0"?>
+<package format="3">
+  <name>your_robot_description</name>
+  <version>1.0.0</version>
+  <description>Robot description for your robot</description>
+  <maintainer email="you@example.com">Your Name</maintainer>
+  <license>TODO</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  
+  <exec_depend>urdf</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>joint_state_publisher</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
+```
+
+---
+
+### Phase 2: Create MoveIt Config Package
+
+#### 2.1 Build Description Package First
+```bash
+cd ~/your_workspace
+colcon build --packages-select your_robot_description
+source install/setup.bash
+```
+
+#### 2.2 Launch MoveIt Setup Assistant
+```bash
+ros2 launch moveit_setup_assistant setup_assistant.launch.py
+```
+
+#### 2.3 Setup Assistant Workflow
+
+**Step 1: Start**
+- Click "Create New MoveIt Configuration Package"
+- Browse to: `~/your_workspace/install/your_robot_description/share/your_robot_description/urdf/your_robot.urdf`
+- Click "Load Files"
+
+**Step 2: Self-Collisions**
+- Click "Generate Collision Matrix"
+- Wait for completion
+- Review and adjust if needed
+
+**Step 3: Virtual Joints**
+- Click "Add Virtual Joint"
+- **Joint Name**: `fixed`
+- **Child Link**: `base_link` (or your robot's base)
+- **Parent Frame Name**: `world`
+- **Joint Type**: `fixed`
+
+**Step 4: Planning Groups**
+- Click "Add Group"
+- **Group Name**: `your_robot_arm` (or similar)
+- **Kinematic Solver**: `kdl_kinematics_plugin/KDLKinematicsPlugin`
+- **Group Default Planner**: `RRTConnect`
+- Click "Add Joints"
+- Select all your robot joints (e.g., joint_1 through joint_6)
+- Save
+
+**Step 5: Robot Poses**
+- Click "Add Pose"
+- **Pose Name**: `home`
+- Set joint values to your home position
+- Add more poses as needed (e.g., `zero`, `ready`)
+
+**Step 6: End Effectors** (Optional)
+- Skip if no gripper
+- If you have an end effector, add it here
+
+**Step 7: Passive Joints**
+- Skip (unless you have passive joints)
+
+**Step 8: ROS2 Control**
+- Click "Add Controller"
+- **Controller Name**: `your_robot_controller`
+- **Controller Type**: `joint_trajectory_controller/JointTrajectoryController`
+- Select all joints
+- Save
+
+**Step 9: Simulation**
+- Skip (we'll configure manually)
+
+**Step 10: 3D Perception**
+- Skip (unless you have cameras/sensors)
+
+**Step 11: Author Information**
+- Fill in your details
+
+**Step 12: Configuration Files**
+- **Configuration Package Save Path**: `~/your_workspace/src/your_robot_moveit_config`
+- Click "Generate Package"
+- Wait for completion
+
+---
+
+### Phase 3: Configure Gazebo Integration
+
+#### 3.1 Create ROS2 Control Xacro
+Create `~/your_workspace/src/your_robot_moveit_config/config/your_robot.ros2_control.xacro`:
+
+```xml
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <xacro:macro name="your_robot_ros2_control" params="name initial_positions_file use_gazebo use_rviz_sim">
+        <xacro:property name="initial_positions" value="${xacro.load_yaml(initial_positions_file)['initial_positions']}"/>
+
+        <ros2_control name="${name}" type="system">
+            <hardware>
+              <xacro:if value="${use_gazebo}">
+                  <plugin>ign_ros2_control/IgnitionSystem</plugin>
+              </xacro:if>      
+              <xacro:if value="${use_rviz_sim}">
+                  <plugin>mock_components/GenericSystem</plugin>
+              </xacro:if>        
+            </hardware>
+
+            <!-- Replace with your joint names -->
+            <joint name="joint_1">
+                <command_interface name="position"/>
+                <state_interface name="position">
+                  <param name="initial_value">${initial_positions['joint_1']}</param>
+                </state_interface>
+                <state_interface name="velocity"/>
+            </joint>
+            <!-- Repeat for all your joints -->
+
+        </ros2_control>
+    </xacro:macro>
+</robot>
+```
+
+#### 3.2 Create URDF Xacro Wrapper
+Create `~/your_workspace/src/your_robot_moveit_config/config/your_robot.urdf.xacro`:
+
+```xml
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="your_robot">
+    <xacro:arg name="initial_positions_file" default="initial_positions.yaml" />
+    <xacro:arg name="use_gazebo" default="false"/>
+    <xacro:arg name="use_rviz_sim" default="false"/>
+
+    <!-- Import base URDF -->
+    <xacro:include filename="$(find your_robot_description)/urdf/your_robot.urdf" />
+
+    <!-- Import ROS2 control -->
+    <xacro:include filename="your_robot.ros2_control.xacro" />
+
+    <xacro:your_robot_ros2_control 
+        name="your_robot_hardware" 
+        initial_positions_file="$(arg initial_positions_file)" 
+        use_gazebo="$(arg use_gazebo)" 
+        use_rviz_sim="$(arg use_rviz_sim)" />
+
+</robot>
+```
+
+#### 3.3 Create Initial Positions File
+Create `~/your_workspace/src/your_robot_moveit_config/config/initial_positions.yaml`:
+
+```yaml
+initial_positions:
+  joint_1: 0.0
+  joint_2: 0.0
+  joint_3: 0.0
+  joint_4: 0.0
+  joint_5: 0.0
+  joint_6: 0.0
+```
+
+#### 3.4 Update ROS2 Controllers Config
+Edit `~/your_workspace/src/your_robot_moveit_config/config/ros2_controllers.yaml`:
+
+```yaml
+controller_manager:
+  ros__parameters:
+    update_rate: 1000  # Hz
+
+    your_robot_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+your_robot_controller:
+  ros__parameters:
+    joints:
+      - joint_1
+      - joint_2
+      - joint_3
+      - joint_4
+      - joint_5
+      - joint_6
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+      - velocity
+```
+
+#### 3.5 Copy Launch Files from Jaka
+Copy the entire [launches.py](file:///home/troy/jaka_ros2/launches.py) file to your workspace root:
+
+```bash
+cp ~/jaka_ros2/launches.py ~/your_workspace/
+```
+
+Then create symbolic links in your MoveIt config:
+
+```bash
+cd ~/your_workspace/src/your_robot_moveit_config/launch
+
+# Create launch files that import from launches.py
+cat > demo_gazebo.launch.py << 'EOF'
+import sys
+sys.path.append('/home/YOUR_USERNAME/your_workspace')
+from launches import generate_demo_gazebo_launch
+from moveit_configs_utils import MoveItConfigsBuilder
+
+def generate_launch_description():
+    moveit_config = MoveItConfigsBuilder("your_robot", package_name="your_robot_moveit_config").to_moveit_configs()
+    return generate_demo_gazebo_launch(moveit_config)
+EOF
+```
+
+**Or** manually create simplified launch files (see next section).
+
+---
+
+### Phase 4: Create Simplified Launch Files
+
+If you don't want to use the complex [launches.py](file:///home/troy/jaka_ros2/launches.py), create simplified versions:
+
+#### 4.1 Create [demo_gazebo.launch.py](file:///home/troy/jaka_ros2/src/jaka_zu5_moveit_config/launch/demo_gazebo.launch.py)
+```python
+import os
+from launch import LaunchDescription
+from launch.actions import IncludeLaunchDescription, TimerAction, DeclareLaunchArgument
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+from ament_index_python.packages import get_package_share_directory
+from moveit_configs_utils import MoveItConfigsBuilder
+
+def generate_launch_description():
+    # Build MoveIt configuration
+    moveit_config = (
+        MoveItConfigsBuilder("your_robot", package_name="your_robot_moveit_config")
+        .robot_description(mappings={"use_gazebo": "true"})
+        .to_moveit_configs()
+    )
+
+    # Launch Gazebo
+    gazebo = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(get_package_share_directory("ros_gz_sim"), "launch", "gz_sim.launch.py")
+        ),
+        launch_arguments={"gz_args": "empty.sdf -r"}.items(),
+    )
+
+    # Robot State Publisher
+    robot_state_publisher = Node(
+        package="robot_state_publisher",
+        executable="robot_state_publisher",
+        output="screen",
+        parameters=[moveit_config.robot_description],
+    )
+
+    # Spawn robot in Gazebo
+    spawn_robot = TimerAction(
+        period=5.0,
+        actions=[
+            Node(
+                package="ros_gz_sim",
+                executable="create",
+                arguments=["-topic", "/robot_description", "-z", "0.1"],
+                output="screen",
+            )
+        ],
+    )
+
+    # ROS2 Control Node
+    ros2_control_node = Node(
+        package="controller_manager",
+        executable="ros2_control_node",
+        parameters=[
+            moveit_config.robot_description,
+            str(moveit_config.package_path / "config/ros2_controllers.yaml"),
+        ],
+    )
+
+    # Spawn controllers
+    spawn_controllers = TimerAction(
+        period=7.0,
+        actions=[
+            Node(
+                package="controller_manager",
+                executable="spawner",
+                arguments=["joint_state_broadcaster"],
+                output="screen",
+            ),
+            Node(
+                package="controller_manager",
+                executable="spawner",
+                arguments=["your_robot_controller"],
+                output="screen",
+            ),
+        ],
+    )
+
+    # MoveIt Move Group
+    move_group = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            str(moveit_config.package_path / "launch/move_group.launch.py")
+        ),
+    )
+
+    # RViz
+    rviz = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            str(moveit_config.package_path / "launch/moveit_rviz.launch.py")
+        ),
+    )
+
+    return LaunchDescription([
+        gazebo,
+        robot_state_publisher,
+        spawn_robot,
+        ros2_control_node,
+        spawn_controllers,
+        move_group,
+        rviz,
+    ])
+```
+
+---
+
+### Phase 5: Build and Test
+
+#### 5.1 Build Everything
+```bash
+cd ~/your_workspace
+colcon build --symlink-install
+source install/setup.bash
+```
+
+#### 5.2 Launch Simulation
+```bash
+ros2 launch your_robot_moveit_config demo_gazebo.launch.py
+```
+
+#### 5.3 Verify Everything Works
+
+**Check 1: Robot Appears in Gazebo**
+- Gazebo window should open
+- After 5 seconds, your robot should spawn
+
+**Check 2: Controllers Running**
+```bash
+ros2 control list_controllers
+```
+Expected output:
+```
+your_robot_controller[joint_trajectory_controller/JointTrajectoryController] active
+joint_state_broadcaster[joint_state_broadcaster/JointStateBroadcaster] active
+```
+
+**Check 3: Joint States Published**
+```bash
+ros2 topic echo /joint_states
+```
+
+**Check 4: MoveIt Planning**
+- In RViz, use Motion Planning panel
+- Drag interactive markers
+- Click Plan → Execute
+- Robot should move in Gazebo!
+
+---
+
+## 🐛 Common Issues and Solutions
+
+### Issue 1: Robot Falls Through Ground
+**Symptom**: Robot drops below the ground plane in Gazebo
+
+**Solution**: Increase spawn height
+```python
+# In spawn_robot node
+arguments=["-topic", "/robot_description", "-z", "0.5"],  # Increase from 0.1
+```
+
+### Issue 2: Controllers Not Starting
+**Symptom**: `ros2 control list_controllers` shows no controllers
+
+**Solution**: Check controller manager is running
+```bash
+ros2 node list | grep controller_manager
+```
+
+If missing, ensure `ros2_control_node` is launched.
+
+### Issue 3: Robot Doesn't Move in Gazebo
+**Symptom**: Planning works in RViz but robot doesn't move in Gazebo
+
+**Solution**: Verify Gazebo plugin is loaded
+```bash
+# Check if plugin is in URDF
+grep -A5 "gazebo" ~/your_workspace/src/your_robot_description/urdf/your_robot.urdf
+```
+
+### Issue 4: "No robot model loaded" in RViz
+**Symptom**: RViz shows error about missing robot model
+
+**Solution**: Check robot_state_publisher is running
+```bash
+ros2 node list | grep robot_state_publisher
+ros2 topic list | grep /robot_description
+```
+
+### Issue 5: Gazebo Crashes on Spawn
+**Symptom**: Gazebo closes when trying to spawn robot
+
+**Solution**: Check URDF for errors
+```bash
+check_urdf ~/your_workspace/install/your_robot_description/share/your_robot_description/urdf/your_robot.urdf
+```
+
+---
+
+## 📊 Verification Checklist
+
+Before considering your setup complete, verify:
+
+- [ ] Robot appears in Gazebo without falling
+- [ ] Controllers are active (`ros2 control list_controllers`)
+- [ ] Joint states are published (`ros2 topic echo /joint_states`)
+- [ ] RViz shows robot model correctly
+- [ ] Can plan trajectories in RViz
+- [ ] Executing trajectories moves robot in Gazebo
+- [ ] Robot moves smoothly without jittering
+- [ ] No error messages in terminal
+
+---
+
+## 🎓 Next Steps
+
+Once basic simulation works:
+
+1. **Add Sensors** - Camera, LIDAR, etc.
+2. **Custom Worlds** - Create Gazebo worlds with obstacles
+3. **Gripper Integration** - Add end effector control
+4. **Perception** - Integrate depth cameras for object detection
+5. **Advanced Planning** - Use MoveIt Task Constructor
+
+---
+
+## 📚 Additional Resources
+
+- [Ignition Gazebo Tutorials](https://gazebosim.org/docs)
+- [ROS2 Control Documentation](https://control.ros.org/humble/index.html)
+- [MoveIt2 Tutorials](https://moveit.picknik.ai/humble/doc/tutorials/tutorials.html)
+- [Joint Trajectory Controller](https://control.ros.org/humble/doc/ros2_controllers/joint_trajectory_controller/doc/userdoc.html)
+
+---
+
+## 🔑 Key Takeaways
+
+1. **Use Ignition Gazebo** (not Gazebo Classic) for ROS2 Humble
+2. **ROS2 Control** bridges Gazebo and MoveIt
+3. **Two hardware plugins**: `IgnitionSystem` (Gazebo) vs `GenericSystem` (RViz mock)
+4. **Launch order matters**: Gazebo → RSP → Spawn → Controllers → MoveIt
+5. **MoveIt Setup Assistant** generates most config automatically
+6. **Test incrementally**: Description → Gazebo → Controllers → MoveIt
+
+Good luck with your robot simulation! 🚀

@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<!--
+  URDF Xacro Wrapper for my_robot
+  Imports base URDF and adds ROS2 Control configuration
+  Following Jaka ZU5 pattern
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="my_robot">
+
+    <!-- ===================== -->
+    <!-- XACRO ARGUMENTS -->
+    <!-- ===================== -->
+    <xacro:arg name="initial_positions_file" default="$(find my_robot_moveit_config)/config/initial_positions.yaml"/>
+    <xacro:arg name="use_gazebo" default="false"/>
+    <xacro:arg name="use_rviz_sim" default="true"/>
+
+    <!-- ===================== -->
+    <!-- IMPORT BASE URDF -->
+    <!-- ===================== -->
+    <!-- Include the base robot description from my_robot_description -->
+    <xacro:include filename="$(find my_robot_description)/urdf/my_robot.urdf.xacro"/>
+
+    <!-- ===================== -->
+    <!-- IMPORT ROS2 CONTROL -->
+    <!-- ===================== -->
+    <xacro:include filename="my_robot.ros2_control.xacro"/>
+
+    <!-- ===================== -->
+    <!-- INSTANTIATE CONTROL -->
+    <!-- ===================== -->
+    <xacro:my_robot_ros2_control 
+        name="my_robot_hardware"
+        initial_positions_file="$(arg initial_positions_file)"
+        use_gazebo="$(arg use_gazebo)"
+        use_rviz_sim="$(arg use_rviz_sim)"/>
+
+    <!-- ===================== -->
+    <!-- GAZEBO PLUGIN -->
+    <!-- ===================== -->
+    <xacro:if value="$(arg use_gazebo)">
+        <gazebo>
+            <plugin name="ign_ros2_control::IgnitionROS2ControlPlugin" 
+                    filename="libign_ros2_control-system.so">
+                <parameters>$(find my_robot_moveit_config)/config/ros2_controllers.yaml</parameters>
+                <robotNamespace>/</robotNamespace>
+            </plugin>
+        </gazebo>
+    </xacro:if>
+
+</robot>
